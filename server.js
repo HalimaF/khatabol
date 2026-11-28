@@ -1,0 +1,91 @@
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize as normPath } from 'node:path';
+import { normalizeEntries } from './public/ledger.js';
+
+const PORT = process.env.PORT || 8080;
+const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+const KEY = process.env.GEMINI_API_KEY;
+const PUBLIC = join(import.meta.dirname, 'public');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
+
+const PROMPT = `You read short notes written or spoken by a small shopkeeper in Pakistan, in Urdu, Roman Urdu or English.
+Extract every ledger transaction. type "credit" = the customer took goods/money on udhaar (now owes more).
+type "payment" = the customer paid back / jama karwaye / de gaya. amount is in rupees as a plain number
+("dhai sau" = 250, "1.5k" = 1500, "hazar" = 1000). customer is the person's name in Roman script, Title Case.
+note = the items or reason, short. If nothing is a transaction, return an empty list.
+Shopkeeper note: `;
+
+const SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    entries: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          customer: { type: 'STRING' },
+          amount: { type: 'NUMBER' },
+          type: { type: 'STRING', enum: ['credit', 'payment'] },
+          note: { type: 'STRING' },
+        },
+        required: ['customer', 'amount', 'type'],
+      },
+    },
+  },
+  required: ['entries'],
+};
+
+async function parseWithGemini(text) {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': KEY },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: PROMPT + text }] }],
+      generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA },
+    }),
+  });
+  if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const data = await res.json();
+  const out = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') || '{}';
+  return normalizeEntries(JSON.parse(out));
+}
+
+function send(res, status, body, type = 'application/json') {
+  res.writeHead(status, { 'content-type': type });
+  res.end(type === 'application/json' ? JSON.stringify(body) : body);
+}
+
+async function readBody(req, limit = 4000) {
+  let body = '';
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > limit) throw new Error('too large');
+  }
+  return body;
+}
+
+http
+  .createServer(async (req, res) => {
+    try {
+      if (req.method === 'POST' && req.url === '/api/parse') {
+        if (!KEY) return send(res, 500, { error: 'Server is missing GEMINI_API_KEY' });
+        const { text } = JSON.parse(await readBody(req));
+        if (typeof text !== 'string' || !text.trim() || text.length > 500)
+          return send(res, 400, { error: 'Send 1-500 characters of text' });
+        return send(res, 200, { entries: await parseWithGemini(text.trim()) });
+      }
+      if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
+
+      const path = normPath(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
+      const file = join(PUBLIC, path === '/' ? 'index.html' : path);
+      if (!file.startsWith(PUBLIC)) return send(res, 403, 'Forbidden', 'text/plain');
+      const content = await readFile(file).catch(() => null);
+      if (!content) return send(res, 404, 'Not found', 'text/plain');
+      send(res, 200, content, TYPES[extname(file)] || 'application/octet-stream');
+    } catch (err) {
+      console.error(err);
+      send(res, 502, { error: 'Could not read that. Try again or add the entry manually.' });
+    }
+  })
+  .listen(PORT, () => console.log(`KhataBol on http://localhost:${PORT} (model ${MODEL})`));
