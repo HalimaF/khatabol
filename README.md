@@ -2,7 +2,7 @@
 
 **Theme 04 · Business & Financial Inclusion**
 
-**Live demo:** _add your Cloud Run link here_ · No login needed.
+**Live demo:** https://khatabol-bice.vercel.app · No login needed.
 
 ## The problem
 Most kiryana stores, dhaba owners and milk sellers in Lahore still keep udhaar (credit) in a paper *khata*. Entries get skipped during rush hour, handwriting gets disputed, and chasing payments is awkward, so money quietly goes unrecovered. Existing ledger apps expect the shopkeeper to fill in forms with fields and dropdowns while a customer is waiting at the counter.
@@ -42,16 +42,18 @@ If the AI is unavailable, **Add manually** still works, so the shop never gets s
 | Backend | Node.js 20+ (no dependencies), keeps the API key on the server |
 | Frontend | Plain HTML, CSS and JavaScript (mobile-first) |
 | Storage | Browser localStorage (data stays on the shopkeeper's phone, CSV backup export) |
-| Hosting | Google Cloud Run |
+| Hosting | Vercel |
 
 ## Folder structure
 ```
 server.js          # static file server + POST /api/parse (calls Gemini, validates output)
+api/parse.js       # exposes server.js to Vercel as POST /api/parse
 public/index.html  # UI
 public/app.js      # UI logic, voice input, WhatsApp reminders, storage
 public/ledger.js   # pure logic: validate AI output, balances, reminder text
 public/style.css
 test.js            # tests for ledger.js  (npm test)
+vercel.json        # Vercel settings
 ```
 
 ## Run locally
@@ -60,11 +62,11 @@ test.js            # tests for ledger.js  (npm test)
 3. `npm run dev` → open http://localhost:8080
 4. `npm test` runs the logic tests.
 
-## Deploy (Google Cloud Run)
-```bash
-gcloud run deploy khatabol --source . --region asia-south1 \
-  --allow-unauthenticated --set-env-vars GEMINI_API_KEY=YOUR_KEY
-```
+## Deploy (Vercel)
+1. Import this repo at [vercel.com/new](https://vercel.com/new). `vercel.json` already holds the build settings.
+2. Add the environment variable `GEMINI_API_KEY`.
+3. Click **Deploy**.
+
 The API key is set only on the server and is never committed.
 
 ## Limitations / next steps
