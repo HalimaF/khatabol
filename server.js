@@ -13,8 +13,9 @@ const PROMPT = `You read short notes written or spoken by a small shopkeeper in 
 Extract every ledger transaction. type "credit" = the customer took goods/money on udhaar (now owes more).
 type "payment" = the customer paid back / jama karwaye / de gaya. amount is in rupees as a plain number
 ("dhai sau" = 250, "1.5k" = 1500, "hazar" = 1000). customer is the person's name in Roman script, Title Case.
-note = the items or reason, short. If nothing is a transaction, return an empty list.
-Shopkeeper note: `;
+note = the items or reason, short. date = YYYY-MM-DD only when a day is stated or written ("kal" = yesterday), else leave it out.
+If a photo is given it is a page of the shopkeeper's paper khata: read every row, skip totals and crossed-out rows.
+If nothing is a transaction, return an empty list.`;
 
 const SCHEMA = {
   type: 'OBJECT',
@@ -28,6 +29,7 @@ const SCHEMA = {
           amount: { type: 'NUMBER' },
           type: { type: 'STRING', enum: ['credit', 'payment'] },
           note: { type: 'STRING' },
+          date: { type: 'STRING' },
         },
         required: ['customer', 'amount', 'type'],
       },
@@ -36,16 +38,21 @@ const SCHEMA = {
   required: ['entries'],
 };
 
-async function parseWithGemini(text) {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+async function parseWithGemini({ text, image }) {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+  const input = image ? { inlineData: { mimeType: 'image/jpeg', data: image } } : { text: `Shopkeeper note: ${text}` };
+  const signal = AbortSignal.timeout(25_000);
+  const call = () => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: 'POST',
-    signal: AbortSignal.timeout(15_000),
+    signal,
     headers: { 'content-type': 'application/json', 'x-goog-api-key': KEY },
     body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: PROMPT + text }] }],
+      contents: [{ role: 'user', parts: [{ text: `${PROMPT}\nToday is ${today}.` }, input] }],
       generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA },
     }),
   });
+  let res = await call();
+  if (res.status === 503) res = await call(); // Gemini is briefly overloaded now and then
   if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const data = await res.json();
   const out = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') || '{}';
@@ -57,7 +64,8 @@ function send(res, status, body, type = 'application/json') {
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
 }
 
-async function readBody(req, limit = 4000) {
+async function readBody(req, limit = 3_000_000) {
+  req.setEncoding('utf8'); // keeps Urdu letters whole across chunks
   let body = '';
   for await (const chunk of req) {
     body += chunk;
@@ -84,10 +92,14 @@ export async function handler(req, res) {
     if (req.method === 'POST' && req.url === '/api/parse') {
       if (!KEY) return send(res, 500, { error: 'Server is missing GEMINI_API_KEY' });
       if (rateLimited(req)) return send(res, 429, { error: 'Too many requests. Wait a minute.' });
-      const { text } = JSON.parse(await readBody(req));
+      const { text, image } = JSON.parse(await readBody(req));
+      if (image !== undefined) {
+        if (typeof image !== 'string' || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(image)) return send(res, 400, { error: 'Send a JPEG photo' });
+        return send(res, 200, { entries: await parseWithGemini({ image }) });
+      }
       if (typeof text !== 'string' || !text.trim() || text.length > 500)
         return send(res, 400, { error: 'Send 1-500 characters of text' });
-      return send(res, 200, { entries: await parseWithGemini(text.trim()) });
+      return send(res, 200, { entries: await parseWithGemini({ text: text.trim() }) });
     }
     if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
 

@@ -3,76 +3,106 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>KhataBol — bol ke khata likho</title>
-  <meta name="description" content="Voice-first udhaar khata for small shopkeepers. Speak in Urdu or Roman Urdu, AI writes the ledger." />
+  <meta name="theme-color" content="#7d1128" />
+  <title>KhataBol: speak your udhaar khata</title>
+  <meta name="description" content="Udhaar khata for small shopkeepers. Speak, type or photograph an entry in Urdu or Roman Urdu." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;500;700&family=Noto+Nastaliq+Urdu:wght@600&display=swap" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <header>
-    <div>
-      <h1>KhataBol</h1>
-      <p class="tag">Bol ke khata likho · Speak, and your udhaar ledger writes itself</p>
+  <header class="cover">
+    <div class="wrap">
+      <div class="brand">
+        <h1><span lang="ur" dir="rtl">کھاتہ بول</span> KhataBol</h1>
+        <button id="settingsBtn" class="on-cover">Shop</button>
+      </div>
+      <p id="headline" class="headline"></p>
+      <p id="today" class="today"></p>
+      <nav class="tabs" aria-label="Khata sections">
+        <button data-tab="customers">Customers</button>
+        <button data-tab="remind">Reminders</button>
+        <button data-tab="daybook">Day book</button>
+      </nav>
     </div>
-    <button id="settingsBtn" class="ghost" aria-label="Shop settings">⚙</button>
   </header>
 
-  <main>
-    <section class="card total">
-      <span>Total baqi (outstanding)</span>
-      <strong id="total">Rs 0</strong>
-      <small id="count">0 customers</small>
+  <main class="wrap page">
+    <section id="welcome">
+      <h2>Say it the way you would tell your helper</h2>
+      <p>Tap the mic and speak, type below, or photograph a page of your paper khata. Try one:</p>
+      <ul class="examples">
+        <li><button class="example">Ahmed ne 450 ki cheeni udhaar li</button></li>
+        <li><button class="example">Bilal 3 kg aata 600 aur doodh 220 udhaar</button></li>
+        <li><button class="example">Sana baji 2 hazar jama karwa gayi</button></li>
+      </ul>
+      <button id="sampleBtn" class="plain">Show me a sample khata</button>
     </section>
-
-    <section class="card">
-      <label for="note"><b>New entry</b> — type or tap the mic and speak</label>
-      <div class="input-row">
-        <textarea id="note" rows="2" maxlength="500" placeholder="e.g. Ahmed ne 450 ki cheeni udhaar li, Bilal 1000 de gaya"></textarea>
-        <button id="mic" class="mic" aria-label="Speak entry" hidden>🎤</button>
-      </div>
-      <div class="examples" aria-label="Examples">
-        <button class="chip">Ahmed ne 450 ki cheeni udhaar li</button>
-        <button class="chip">Sana baji 2 hazar jama karwa gayi</button>
-        <button class="chip">Bilal 3 kg aata 600 aur doodh 220 udhaar</button>
-      </div>
-      <div class="actions">
-        <button id="parseBtn" class="primary">Samjho ✨</button>
-        <button id="manualBtn" class="ghost">Add manually</button>
-      </div>
-      <p id="status" role="status"></p>
-      <div id="confirm"></div>
-    </section>
-
-    <section class="card">
-      <div class="row-between">
-        <b>Customers</b>
-        <input id="search" type="search" placeholder="Search name" aria-label="Search customers" />
-      </div>
-      <ul id="customers" class="list"></ul>
-      <p id="empty" class="muted">No entries yet. Try one of the examples above.</p>
-    </section>
+    <input id="search" type="search" placeholder="Find a customer" aria-label="Find a customer" />
+    <ul id="list" class="ledger"></ul>
+    <p id="empty" class="note"></p>
+    <p class="note privacy">Your khata is saved on this phone only. Text and photos you enter are sent to Google Gemini to be read.</p>
   </main>
 
-  <dialog id="detail">
-    <form method="dialog" class="dialog-body">
-      <div class="row-between"><h2 id="dName"></h2><button class="ghost" aria-label="Close">✕</button></div>
-      <p>Baqi: <strong id="dBal"></strong></p>
-      <label>WhatsApp number (optional) <input id="dPhone" type="tel" placeholder="03001234567" /></label>
-      <button type="button" id="dRemind" class="primary">Send WhatsApp reminder</button>
-      <ul id="dHistory" class="list small"></ul>
+  <div class="dock">
+    <p id="status" role="status"></p>
+    <form id="bar" class="bar">
+      <label class="tool" title="Photograph your paper khata">
+        <input id="photo" type="file" accept="image/*" aria-label="Photograph your paper khata" />
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+      </label>
+      <input id="note" maxlength="500" autocomplete="off" placeholder="Bilal 220 doodh udhaar" aria-label="New entry" />
+      <button id="add" class="go">Add</button>
+      <button id="mic" type="button" class="go mic" aria-label="Speak an entry" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+      </button>
+    </form>
+  </div>
+
+  <dialog id="sheet" aria-labelledby="sheetTitle">
+    <form id="sheetForm">
+      <h2 id="sheetTitle"></h2>
+      <div id="cards"></div>
+      <datalist id="names"></datalist>
+      <div class="row">
+        <button class="go">Save</button>
+        <button id="sheetCancel" type="button" class="plain">Cancel</button>
+      </div>
     </form>
   </dialog>
 
-  <dialog id="settings">
-    <form method="dialog" class="dialog-body">
-      <h2>Shop settings</h2>
-      <label>Shop name (shown in reminders) <input id="shopName" placeholder="Bismillah General Store" /></label>
-      <button class="primary">Save</button>
-      <button type="button" id="exportBtn" class="ghost">Download backup (CSV)</button>
-      <button type="button" id="resetBtn" class="danger">Delete all data</button>
+  <dialog id="detail" aria-labelledby="dName">
+    <div class="spread"><h2 id="dName"></h2><button id="dClose" class="plain">Close</button></div>
+    <p id="dBal" class="balance"></p>
+    <div class="row">
+      <button id="dGive" class="go">Udhaar given</button>
+      <button id="dTake" class="go paid">Payment received</button>
+    </div>
+    <div class="field">
+      <label for="dPhone">WhatsApp number</label>
+      <span class="row"><input id="dPhone" type="tel" placeholder="0300 1234567" /><button id="dContact" class="plain" hidden>From contacts</button></span>
+    </div>
+    <div class="row">
+      <button id="dRemind" class="wa">Send reminder</button>
+      <button id="dStatement" class="wa">Send full hisaab</button>
+    </div>
+    <ul id="dHistory" class="ledger"></ul>
+  </dialog>
+
+  <dialog id="settings" aria-labelledby="setTitle">
+    <form method="dialog">
+      <h2 id="setTitle">Your shop</h2>
+      <label class="field">Shop name, shown in messages <input id="shopName" placeholder="Bismillah General Store" /></label>
+      <button class="go">Save</button>
+      <button type="button" id="manualBtn" class="plain">Add an entry by hand</button>
+      <button type="button" id="backupBtn" class="plain">Save a backup file</button>
+      <label class="plain filebtn">Restore a backup file <input id="restore" type="file" accept=".json,application/json" /></label>
+      <button type="button" id="exportBtn" class="plain">Download for Excel (CSV)</button>
+      <button type="button" id="resetBtn" class="plain danger">Delete everything</button>
     </form>
   </dialog>
 
-  <footer>Data stays on this phone. AI by Google Gemini. Built for GDG Problem to Product 2026.</footer>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

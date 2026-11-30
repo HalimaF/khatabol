@@ -15,17 +15,21 @@ KhataBol lets the shopkeeper **say or type the entry the way they'd say it to a 
 
 Google **Gemini** turns that Urdu / Roman Urdu / English note into structured entries (customer, amount, udhaar vs payment, items). The shopkeeper checks them, taps **Save**, and sees:
 
-- total money owed to the shop, and every customer's balance (biggest debt first)
-- each customer's history, with dates and items
-- a **one-tap WhatsApp reminder** with a polite, pre-written message
+- total money owed to the shop, and every customer's balance with how old the debt is
+- a **Reminders** list, oldest debt first, and a **Day book** with daily totals
+- **WhatsApp messages** ready to send: a polite reminder, a payment receipt, or the full hisaab
+
+It can also **read a photo of a paper khata page** to move old records in, spots likely duplicate names (Ahmad / Ahmed), and lets the shopkeeper edit entries and back up or restore the khata.
 
 ### Core flow (works end-to-end)
-1. Tap 🎤 and speak (or type, or tap an example)
-2. Tap **Samjho ✨** → Gemini extracts the entries
+1. Tap the mic and speak (or type, photograph a page, or tap an example)
+2. Gemini extracts the entries
 3. Fix anything if needed → **Save**
-4. Tap a customer → **Send WhatsApp reminder**
+4. Open **Reminders** → **Remind**. WhatsApp opens with the message written; the shopkeeper taps send.
 
-If the AI is unavailable, **Add manually** still works, so the shop never gets stuck.
+No data yet? Tap **Show me a sample khata**.
+
+If the AI is unavailable, **Add by hand** still works, so the shop never gets stuck.
 
 ## Validation
 <!-- Fill this in with what you actually saw/heard. Judges give 20 points for real observation. -->
@@ -41,7 +45,7 @@ If the AI is unavailable, **Add manually** still works, so the shop never gets s
 | Voice input | Web Speech API (`ur-PK`) in Chrome / Android |
 | Backend | Node.js 20+ (no dependencies), keeps the API key on the server |
 | Frontend | Plain HTML, CSS and JavaScript (mobile-first) |
-| Storage | Browser localStorage (data stays on the shopkeeper's phone, CSV backup export) |
+| Storage | Browser localStorage (the khata is saved on the phone; entry text and photos are sent to Gemini; backup/restore file and CSV export) |
 | Hosting | Vercel |
 
 ## Folder structure
@@ -50,7 +54,7 @@ server.js          # static file server + POST /api/parse (calls Gemini, validat
 api/parse.js       # exposes server.js to Vercel as POST /api/parse
 public/index.html  # UI
 public/app.js      # UI logic, voice input, WhatsApp reminders, storage
-public/ledger.js   # pure logic: validate AI output, balances, reminder text
+public/ledger.js   # pure logic: validate AI output, balances, debt age, WhatsApp texts
 public/style.css
 test.js            # tests for ledger.js  (npm test)
 vercel.json        # Vercel settings

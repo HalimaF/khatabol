@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
-import { normalizeEntries, balances, reminderText, waNumber } from './public/ledger.js';
+import { normalizeEntries, balances, oldestDue, receiptText, reminderText, similarName, statementText, waNumber } from './public/ledger.js';
 
 // AI output is validated: bad rows dropped, amounts cleaned, unknown types default to credit.
 assert.deepEqual(
   normalizeEntries({ entries: [
-    { customer: ' Ahmed ', amount: '450', type: 'credit', note: 'cheeni' },
-    { customer: 'Bilal', amount: -1000.4, type: 'payment' },
+    { customer: ' Ahmed ', amount: '450', type: 'credit', note: 'cheeni', date: '2026-11-01' },
+    { customer: 'Bilal', amount: -1000.4, type: 'payment', date: 'kal' },
     { customer: '', amount: 50, type: 'credit' },
     { customer: 'X', amount: 'abc', type: 'credit' },
     { customer: 'Sana', amount: 200, type: 'weird' },
   ] }),
   [
-    { customer: 'Ahmed', amount: 450, type: 'credit', note: 'cheeni' },
-    { customer: 'Bilal', amount: 1000, type: 'payment', note: '' },
-    { customer: 'Sana', amount: 200, type: 'credit', note: '' },
+    { customer: 'Ahmed', amount: 450, type: 'credit', note: 'cheeni', date: '2026-11-01' },
+    { customer: 'Bilal', amount: 1000, type: 'payment', note: '', date: '' },
+    { customer: 'Sana', amount: 200, type: 'credit', note: '', date: '' },
   ],
 );
 assert.deepEqual(normalizeEntries(null), []);
@@ -34,5 +34,21 @@ for (const p of ['03001234567', '3001234567', '+92 300 1234567', '00923001234567
 assert.equal(waNumber('+44 7700 900123'), '447700900123');
 assert.equal(waNumber('04235123456'), '924235123456');
 assert.equal(waNumber(''), '');
+
+// Payments settle the oldest udhaar first.
+const c = (amount, date) => ({ customer: 'A', amount, type: 'credit', date });
+const p = (amount, date) => ({ customer: 'A', amount, type: 'payment', date });
+assert.equal(oldestDue([c(300, '2026-11-05'), c(500, '2026-11-01'), p(500, '2026-11-06')]), '2026-11-05');
+assert.equal(oldestDue([c(500, '2026-11-01'), p(499, '2026-11-06')]), '2026-11-01');
+assert.equal(oldestDue([c(500, '2026-11-01'), p(500, '2026-11-06')]), '');
+
+assert.equal(similarName('Ahmad', ['Bilal', 'Ahmed']), 'Ahmed');
+assert.equal(similarName('ahmed', ['Ahmed', 'Ahmad']), '');
+assert.equal(similarName('Ali', ['Ayla']), '');
+assert.equal(similarName('Bilal', ['Ahmed']), '');
+
+assert.match(receiptText('Sana', 200, 0, ''), /Rs 200 mil gaye. Hisaab saaf hai/);
+assert.match(receiptText('Sana', 200, 1300, 'X'), /Baqi Rs 1,300.*X/);
+assert.match(statementText('A', [p(200, '2026-11-06'), c(500, '2026-11-01')], ''), /1 Nov: udhaar Rs 500\n6 Nov: jama Rs 200\nBaqi: Rs 300/);
 
 console.log('All tests passed');
