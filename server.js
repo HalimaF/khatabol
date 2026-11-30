@@ -72,35 +72,37 @@ const hits = new Map();
 setInterval(() => hits.clear(), 60_000).unref();
 
 function rateLimited(req) {
-  // Cloud Run appends the real client IP last; earlier values can be forged by the client.
+  // Vercel sends only the real client IP; Cloud Run appends it last; earlier values can be forged by the client.
   const ip = req.headers['x-forwarded-for']?.split(',').at(-1).trim() || req.socket.remoteAddress;
   const n = (hits.get(ip) ?? 0) + 1;
   hits.set(ip, n);
   return n > MAX_PER_MINUTE;
 }
 
-http
-  .createServer(async (req, res) => {
-    try {
-      if (req.method === 'POST' && req.url === '/api/parse') {
-        if (!KEY) return send(res, 500, { error: 'Server is missing GEMINI_API_KEY' });
-        if (rateLimited(req)) return send(res, 429, { error: 'Too many requests. Wait a minute.' });
-        const { text } = JSON.parse(await readBody(req));
-        if (typeof text !== 'string' || !text.trim() || text.length > 500)
-          return send(res, 400, { error: 'Send 1-500 characters of text' });
-        return send(res, 200, { entries: await parseWithGemini(text.trim()) });
-      }
-      if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
-
-      const path = normPath(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
-      const file = join(PUBLIC, path === sep ? 'index.html' : path);
-      if (!file.startsWith(PUBLIC)) return send(res, 403, 'Forbidden', 'text/plain');
-      const content = await readFile(file).catch(() => null);
-      if (!content) return send(res, 404, 'Not found', 'text/plain');
-      send(res, 200, content, TYPES[extname(file)] || 'application/octet-stream');
-    } catch (err) {
-      console.error(err);
-      send(res, 502, { error: 'Could not read that. Try again or add the entry manually.' });
+export async function handler(req, res) {
+  try {
+    if (req.method === 'POST' && req.url === '/api/parse') {
+      if (!KEY) return send(res, 500, { error: 'Server is missing GEMINI_API_KEY' });
+      if (rateLimited(req)) return send(res, 429, { error: 'Too many requests. Wait a minute.' });
+      const { text } = JSON.parse(await readBody(req));
+      if (typeof text !== 'string' || !text.trim() || text.length > 500)
+        return send(res, 400, { error: 'Send 1-500 characters of text' });
+      return send(res, 200, { entries: await parseWithGemini(text.trim()) });
     }
-  })
-  .listen(PORT, () => console.log(`KhataBol on http://localhost:${PORT} (model ${MODEL})`));
+    if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
+
+    const path = normPath(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
+    const file = join(PUBLIC, path === sep ? 'index.html' : path);
+    if (!file.startsWith(PUBLIC)) return send(res, 403, 'Forbidden', 'text/plain');
+    const content = await readFile(file).catch(() => null);
+    if (!content) return send(res, 404, 'Not found', 'text/plain');
+    send(res, 200, content, TYPES[extname(file)] || 'application/octet-stream');
+  } catch (err) {
+    console.error(err);
+    send(res, 502, { error: 'Could not read that. Try again or add the entry manually.' });
+  }
+}
+
+// Vercel calls handler() through api/parse.js and serves public/ itself.
+if (!process.env.VERCEL)
+  http.createServer(handler).listen(PORT, () => console.log(`KhataBol on http://localhost:${PORT} (model ${MODEL})`));
