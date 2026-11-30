@@ -47,7 +47,7 @@ button { font: inherit; border-radius: 10px; padding: 10px 14px; border: 1px sol
 .small li span:first-child { flex: 1; }
 .small li span { white-space: nowrap; }
 .small li span:first-child { white-space: normal; }
-.small li button { min-height: 36px; padding: 4px 8px; }
+.small li button { width: auto; min-height: 36px; padding: 4px 8px; }
 dialog { border: 0; border-radius: 16px; padding: 0; width: min(520px, 94vw); }
 dialog::backdrop { background: #0006; }
 .dialog-body { display: grid; gap: 12px; padding: 18px; }

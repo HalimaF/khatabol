@@ -26,7 +26,12 @@ export function balances(entries) {
   return [...map.values()].sort((a, b) => b.balance - a.balance);
 }
 
+// Pakistani numbers in any common form -> wa.me format (923001234567).
+export function waNumber(phone) {
+  return phone.replace(/\D/g, '').replace(/^00/, '').replace(/^(92)?0?(?=3\d{9}$)/, '92').replace(/^0/, '92');
+}
+
 export function reminderText(customer, amount, shop) {
   const from = shop ? ` - ${shop}` : '';
-  return `Assalam o Alaikum ${customer} bhai, aap ke khaate mein Rs ${amount.toLocaleString('en-PK')} baqi hain. Jab suvidha ho ada kar dijiye. Shukriya${from}`;
+  return `Assalam o Alaikum ${customer}, aap ke khaate mein Rs ${amount.toLocaleString('en-PK')} baqi hain. Jab suvidha ho ada kar dijiye. Shukriya${from}`;
 }

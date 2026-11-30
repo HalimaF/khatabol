@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize as normPath } from 'node:path';
+import { extname, join, normalize as normPath, sep } from 'node:path';
 import { normalizeEntries } from './public/ledger.js';
 
 const PORT = process.env.PORT || 8080;
@@ -39,6 +39,7 @@ const SCHEMA = {
 async function parseWithGemini(text) {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: 'POST',
+    signal: AbortSignal.timeout(15_000),
     headers: { 'content-type': 'application/json', 'x-goog-api-key': KEY },
     body: JSON.stringify({
       contents: [{ role: 'user', parts: [{ text: PROMPT + text }] }],
@@ -65,11 +66,25 @@ async function readBody(req, limit = 4000) {
   return body;
 }
 
+// shortcut: per-instance, in-memory limit per IP; use a shared store or API gateway if this runs on many instances.
+const MAX_PER_MINUTE = 20;
+const hits = new Map();
+setInterval(() => hits.clear(), 60_000).unref();
+
+function rateLimited(req) {
+  // Cloud Run appends the real client IP last; earlier values can be forged by the client.
+  const ip = req.headers['x-forwarded-for']?.split(',').at(-1).trim() || req.socket.remoteAddress;
+  const n = (hits.get(ip) ?? 0) + 1;
+  hits.set(ip, n);
+  return n > MAX_PER_MINUTE;
+}
+
 http
   .createServer(async (req, res) => {
     try {
       if (req.method === 'POST' && req.url === '/api/parse') {
         if (!KEY) return send(res, 500, { error: 'Server is missing GEMINI_API_KEY' });
+        if (rateLimited(req)) return send(res, 429, { error: 'Too many requests. Wait a minute.' });
         const { text } = JSON.parse(await readBody(req));
         if (typeof text !== 'string' || !text.trim() || text.length > 500)
           return send(res, 400, { error: 'Send 1-500 characters of text' });
@@ -78,7 +93,7 @@ http
       if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
 
       const path = normPath(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
-      const file = join(PUBLIC, path === '/' ? 'index.html' : path);
+      const file = join(PUBLIC, path === sep ? 'index.html' : path);
       if (!file.startsWith(PUBLIC)) return send(res, 403, 'Forbidden', 'text/plain');
       const content = await readFile(file).catch(() => null);
       if (!content) return send(res, 404, 'Not found', 'text/plain');

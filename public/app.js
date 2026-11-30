@@ -1,4 +1,4 @@
-import { balances, reminderText } from './ledger.js';
+import { balances, reminderText, waNumber } from './ledger.js';
 
 // shortcut: ledger lives in this browser's localStorage (one shop = one phone); move to Firestore if multi-device sync is needed.
 const store = {
@@ -37,7 +37,7 @@ function showConfirm(list) {
   const form = el('form');
   for (const e of list) {
     form.append(el('div', { className: 'entry' },
-      el('input', { name: 'customer', value: e.customer, placeholder: 'Customer name', required: true, 'aria-label': 'Customer' }),
+      el('input', { name: 'customer', value: e.customer, placeholder: 'Customer name', required: true, pattern: '.*\\S.*', title: 'Customer name', 'aria-label': 'Customer' }),
       el('input', { name: 'amount', type: 'number', min: 1, value: e.amount || '', placeholder: 'Rs', required: true, 'aria-label': 'Amount' }),
       (() => { const s = el('select', { name: 'type', className: 'full', 'aria-label': 'Type' },
         el('option', { value: 'credit', textContent: 'Udhaar diya (customer owes more)' }),
@@ -85,9 +85,8 @@ function openDetail(name) {
   $('dPhone').value = phones[name.toLowerCase()] || '';
   $('dRemind').disabled = bal <= 0;
   $('dRemind').onclick = () => {
-    const raw = $('dPhone').value.replace(/\D/g, '');
-    if (raw) { phones[name.toLowerCase()] = raw; store.set('kb.phones', phones); }
-    const intl = raw.startsWith('0') ? '92' + raw.slice(1) : raw; // 0300... -> 92300...
+    const intl = waNumber($('dPhone').value);
+    if (intl) { phones[name.toLowerCase()] = intl; store.set('kb.phones', phones); }
     window.open(`https://wa.me/${intl}?text=${encodeURIComponent(reminderText(name, bal, store.get('kb.shop', '')))}`, '_blank');
   };
   $('dHistory').replaceChildren(...mine.slice().reverse().map((e) => el('li', {},
